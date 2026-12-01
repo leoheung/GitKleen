@@ -119,20 +119,24 @@ func sshDialer() remote.SSH {
 	}
 }
 
-// retrySSHKeys, when not nil, are the keys alone for gitSSHCommand: set
-// while a remote operation is retried after the server accepted a key of
-// another account, which has no access to the repository.
-var retrySSHKeys []string
+// retrySSHKeys maps a repository directory to the keys alone for
+// gitSSHCommand while a remote operation there is retried after the server
+// accepted a key of another account, which has no access to the repository.
+// It is keyed by dir so concurrent operations on different repositories do
+// not race or borrow each other's retry keys.
+var retrySSHKeys sync.Map
 
 // gitSSHCommand is ssh trying the keys set for git's remote operations,
 // the default one first; "" when none is set, leaving git to its own.
 // IdentitiesOnly keeps ssh to these keys: the agent's and ssh's default
 // ones would go first, and a server cuts the connection once too many
 // keys were tried, leaving the keys after the first one untried.
-func gitSSHCommand() string {
+func gitSSHCommand(dir string) string {
 	keys := orderedSSHKeys()
-	if retrySSHKeys != nil {
-		keys = retrySSHKeys
+	if v, ok := retrySSHKeys.Load(dir); ok {
+		if k, ok := v.([]string); ok {
+			keys = k
+		}
 	}
 	if len(keys) == 0 {
 		return ""
@@ -148,8 +152,8 @@ func gitSSHCommand() string {
 // accepted when git reports no access: ssh ends its authentication once
 // a key is accepted, even for another account, never reaching the keys
 // after it.
-func trySSHKeys(ctx context.Context, fn func(ctx context.Context) error) error {
-	defer func() { retrySSHKeys = nil }()
+func trySSHKeys(ctx context.Context, dir string, fn func(ctx context.Context) error) error {
+	defer func() { retrySSHKeys.Delete(dir) }()
 	keys := orderedSSHKeys()
 	for {
 		err := fn(ctx)
@@ -157,7 +161,7 @@ func trySSHKeys(ctx context.Context, fn func(ctx context.Context) error) error {
 			return err
 		}
 		keys = keys[1:]
-		retrySSHKeys = keys
+		retrySSHKeys.Store(dir, keys)
 	}
 }
 
@@ -172,7 +176,7 @@ func declined(err error) bool {
 // runRemote runs a remote operation, retried with the keys after the one
 // the server accepted when git reports no access.
 func (a *app) runRemote(label string, fn func(ctx context.Context) error, then func()) {
-	a.run(label, func(ctx context.Context) error { return trySSHKeys(ctx, fn) }, then)
+	a.run(label, func(ctx context.Context) error { return trySSHKeys(ctx, a.repo.Dir, fn) }, then)
 }
 
 // orderedSSHKeys is the keys set with the default one first.
@@ -193,7 +197,7 @@ func gitEnv(dir string) []string {
 	if askServer != nil {
 		env = append(env, askServer.Env(dir)...)
 	}
-	if cmd := gitSSHCommand(); cmd != "" {
+	if cmd := gitSSHCommand(dir); cmd != "" {
 		env = append(env, "GIT_SSH_COMMAND="+cmd)
 	}
 	return env

@@ -3050,6 +3050,38 @@ func (msgs Messages) PullMerge() string {
 	return Catalog.Format(msgs.locale, "pullMerge", nil)
 }
 
+// PullAll says "Pull all"
+// in the language the app shows.
+func PullAll() string { return In(i18n.Locale()).PullAll() }
+
+// PullAll says "Pull all"
+// in the language of msgs.
+func (msgs Messages) PullAll() string {
+	return Catalog.Format(msgs.locale, "pullAll", nil)
+}
+
+// PullAllSummary says "Pulled {ok}, skipped {skipped}, failed {failed}"
+// in the language the app shows.
+func PullAllSummary(ok string, skipped string, failed string) string {
+	return In(i18n.Locale()).PullAllSummary(ok, skipped, failed)
+}
+
+// PullAllSummary says "Pulled {ok}, skipped {skipped}, failed {failed}"
+// in the language of msgs.
+func (msgs Messages) PullAllSummary(ok string, skipped string, failed string) string {
+	return Catalog.Format(msgs.locale, "pullAllSummary", map[string]any{"ok": ok, "skipped": skipped, "failed": failed})
+}
+
+// PullAllTimeout says "Pull timed out"
+// in the language the app shows.
+func PullAllTimeout() string { return In(i18n.Locale()).PullAllTimeout() }
+
+// PullAllTimeout says "Pull timed out"
+// in the language of msgs.
+func (msgs Messages) PullAllTimeout() string {
+	return Catalog.Format(msgs.locale, "pullAllTimeout", nil)
+}
+
 // PushMenu says "Push"
 // in the language the app shows.
 func PushMenu() string { return In(i18n.Locale()).PushMenu() }

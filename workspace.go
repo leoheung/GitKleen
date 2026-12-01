@@ -8,7 +8,9 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -28,6 +30,10 @@ type workspace struct {
 	opened    map[string]bool // the repositories unfolded, by folder; folded until opened
 	filter    string          // the list's filter, by the repositories' names
 	win       *mygo.Window
+	busy      string           // a workspace-wide operation in progress, as Pull All
+	msg       string           // the sidebar's status message, as a Pull All summary
+	msgErr    bool             // whether msg is an error, shown in red
+	failures  []pullAllFailure // the repositories a Pull All failed to pull, for the summary
 }
 
 // workspaces are the workspaces' windows, by folder.
@@ -320,7 +326,8 @@ func (ws *workspace) view(c *ui.Context) { ws.apps[ws.active].view(c) }
 // narrowing them to the names matching, and the way to add one. One
 // open shows its changes in the list's place.
 func (ws *workspace) sidebar(c *ui.Context) {
-	filterBar(c, &ws.filter, loc.FilterRepos(), loc.AddRepo(), ws.addRepo)
+	filterBar(c, &ws.filter, loc.FilterRepos(), loc.AddRepo(), ws.addRepo, ws.pullAllButton)
+	ws.pullAllMsg(c)
 	// An open repository takes the list's place, its changes panel
 	// filling the room below its name; the list is back as it is folded.
 	if o := slices.IndexFunc(ws.apps, func(a *app) bool { return ws.opened[a.repo.Dir] }); o >= 0 {
@@ -339,6 +346,182 @@ func (ws *workspace) sidebar(c *ui.Context) {
 		})
 	}
 	c.OnShortcut(ui.Cmd, ui.KeyEnter, ws.apps[ws.active].commit)
+}
+
+// pullAllFailure is a repository a Pull All failed to pull, with its error.
+type pullAllFailure struct {
+	name string
+	err  string
+}
+
+// pullAllResult is what a Pull All run reports back to the interface.
+type pullAllResult struct {
+	ok       int
+	skipped  int
+	failures []pullAllFailure
+}
+
+// pullAll pulls the current branch of every repository in the workspace that
+// tracks an upstream, all at once. Repositories already running an operation
+// or without an upstream are left aside; a failure of one does not stop the
+// others. The run is concurrent and never blocks the interface.
+func (ws *workspace) pullAll() {
+	if ws.busy != "" || len(ws.apps) == 0 {
+		return
+	}
+	// Snapshot on the main thread: a.status must not be read from the workers.
+	type job struct {
+		a    *app
+		name string
+	}
+	var jobs []job
+	skipped := 0
+	for _, a := range ws.apps {
+		if a.busy != "" {
+			continue // already running a remote operation; don't clobber its state
+		}
+		if a.status.Upstream == "" {
+			skipped++
+			continue
+		}
+		jobs = append(jobs, job{a: a, name: a.repo.Name()})
+	}
+	res := pullAllResult{skipped: skipped}
+	if len(jobs) == 0 {
+		ws.failures = nil
+		ws.setPullAllMsg(loc.PullAllSummary("0", strconv.Itoa(skipped), "0"), false)
+		return
+	}
+	ws.busy = loc.OpPull()
+	ws.msg = ""
+	ws.msgErr = false
+	ws.failures = nil
+	// Light every spinner up front, so the whole list looks busy at once.
+	for _, j := range jobs {
+		j.a.busy = loc.OpPull()
+	}
+	host := ws.apps[0]
+	work(host, func(ctx context.Context) (pullAllResult, error) {
+		jobCh := make(chan job, len(jobs))
+		for _, j := range jobs {
+			jobCh <- j
+		}
+		close(jobCh)
+		var (
+			mu       sync.Mutex
+			ok       int
+			failures []pullAllFailure
+		)
+		const workers = 4
+		var wg sync.WaitGroup
+		for i := 0; i < workers; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for j := range jobCh {
+					select {
+					case <-ctx.Done():
+						return
+					default:
+					}
+					err := trySSHKeys(ctx, j.a.repo.Dir, func(ctx context.Context) error {
+						return j.a.repo.Pull(ctx, git.PullConfigured)
+					})
+					host.update(func() {
+						j.a.busy = ""
+						if err != nil {
+							j.a.errMsg = loc.OpFailed(loc.OpPull(), err.Error())
+						}
+						j.a.refresh()
+					})
+					mu.Lock()
+					if err != nil {
+						failures = append(failures, pullAllFailure{name: j.name, err: err.Error()})
+					} else {
+						ok++
+					}
+					mu.Unlock()
+				}
+			}()
+		}
+		wg.Wait()
+		res.ok = ok
+		res.failures = failures
+		return res, ctx.Err()
+	}, func(r pullAllResult, runErr error) {
+		ws.busy = ""
+		// On a time limit, jobs still queued (never started) keep their spinner
+		// lit and are absent from the tally. Clear them and count them as
+		// failures so the list and summary stay accurate.
+		if runErr != nil {
+			timeout := loc.PullAllTimeout()
+			for _, j := range jobs {
+				if j.a.busy == loc.OpPull() {
+					j.a.busy = ""
+					j.a.errMsg = loc.OpFailed(loc.OpPull(), timeout)
+					j.a.refresh()
+					r.failures = append(r.failures, pullAllFailure{name: j.name, err: timeout})
+				}
+			}
+		}
+		failed := len(r.failures)
+		ws.failures = r.failures
+		ws.setPullAllMsg(loc.PullAllSummary(strconv.Itoa(r.ok), strconv.Itoa(r.skipped), strconv.Itoa(failed)), failed > 0)
+	})
+}
+
+// setPullAllMsg shows a Pull All summary in the sidebar, red when it failed.
+func (ws *workspace) setPullAllMsg(msg string, isErr bool) {
+	ws.msg = msg
+	ws.msgErr = isErr
+}
+
+// pullAllMsg renders the sidebar's Pull All summary, if any.
+func (ws *workspace) pullAllMsg(c *ui.Context) {
+	if ws.msg == "" {
+		return
+	}
+	t := c.Theme()
+	ui.Row(c).Padding(6, 8, 0, 4).Gap(8).AlignItems(ui.Center).Children(func() {
+		col := t.TextMuted
+		if ws.msgErr {
+			col = t.Danger
+		}
+		ui.Text(c, ws.msg).TextColor(col).Grow(1)
+		if iconButton(c, "x", loc.Close()) {
+			ws.msg = ""
+			ws.msgErr = false
+			ws.failures = nil
+		}
+	})
+	for _, f := range ws.failures {
+		ui.Row(c).Padding(2, 8, 0, 0).Children(func() {
+			ui.Text(c, f.name+" — "+f.err).TextColor(t.Danger).Grow(1)
+		})
+	}
+}
+
+// pullAllButton is the sidebar's Pull All button: a borderless icon like
+// iconButton, but disabled, with a spinner, while a run is in progress.
+func (ws *workspace) pullAllButton(c *ui.Context) {
+	t := c.Theme()
+	disabled := ws.busy != ""
+	b := ui.ButtonBase(c.Key("pull-all")).Size(22, 22).Radius(5).Center().
+		Tooltip(loc.PullAll()).Label(loc.PullAll()).Cursor(ui.CursorPointer)
+	b.Disabled(disabled)
+	if !disabled && b.Hovered() {
+		b.Background(t.Text.Alpha(0.12))
+	}
+	b.Children(func() {
+		if disabled {
+			ui.Spinner(c).Size(14, 14)
+		} else {
+			ui.Icon(c, icons["cloud-download"]).Size(14, 14)
+		}
+	})
+	if b.Clicked() {
+		ws.pullAll()
+	}
 }
 
 // addRepo opens a window of the page a repository is opened by, which

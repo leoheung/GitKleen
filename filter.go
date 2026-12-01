@@ -79,8 +79,9 @@ func rowOf(rows []int, i int) int {
 }
 
 // filterBar is a column's top row: an input filtering its list, taking
-// most of the row, and a button adding to the list at its end.
-func filterBar(c *ui.Context, query *string, placeholder, addLabel string, add func()) {
+// most of the row, and a button adding to the list at its end. extra, if
+// any, are more buttons after the add one, as the workspace's Pull All.
+func filterBar(c *ui.Context, query *string, placeholder, addLabel string, add func(), extra ...func(c *ui.Context)) {
 	t := c.Theme()
 	ui.Row(c).Padding(6, 8).Gap(6).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
 		ui.Row(c).Height(26).Grow(1).Gap(6).PaddingX(8).Radius(6).AlignItems(ui.Center).
@@ -92,6 +93,9 @@ func filterBar(c *ui.Context, query *string, placeholder, addLabel string, add f
 			if iconButton(c, "plus", addLabel) {
 				add()
 			}
+		}
+		for _, x := range extra {
+			x(c)
 		}
 	})
 }

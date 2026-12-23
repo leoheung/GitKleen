@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 )
 
 // Local runs git on this computer.
@@ -17,8 +18,53 @@ var Env func(dir string) []string
 
 type local struct{}
 
+// gitBinOnce resolves the git binary once.
+var (
+	gitBinOnce sync.Once
+	gitBinPath string
+)
+
+// GitBinary is the git executable to run: "git" when it is on the PATH,
+// else the first of the well-known places that holds one. An app started
+// by a desktop has the system's PATH alone, so the package manager's git
+// is looked for directly, as VS Code does for node.
+func GitBinary() string {
+	gitBinOnce.Do(func() {
+		if _, err := exec.LookPath("git"); err == nil {
+			gitBinPath = "git"
+			return
+		}
+		candidates := []string{}
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			candidates = append(candidates, filepath.Join(home, ".harmonybrew", "bin", "git"))
+		}
+		candidates = append(candidates,
+			"/usr/local/bin/git",
+			"/usr/bin/git",
+			"/bin/git",
+		)
+		for _, p := range candidates {
+			if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+				gitBinPath = p
+				return
+			}
+		}
+		gitBinPath = "git"
+	})
+	return gitBinPath
+}
+
+// BinDir is the folder GitBinary is in, for the PATH of git and its hooks
+// when git is not on the PATH itself. It is "" when git is on the PATH.
+func BinDir() string {
+	if p := GitBinary(); p != "git" {
+		return filepath.Dir(p)
+	}
+	return ""
+}
+
 func (*local) Exec(ctx context.Context, dir string, env []string, stdin io.Reader, stdout, stderr io.Writer, args ...string) error {
-	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd := exec.CommandContext(ctx, GitBinary(), args...)
 	cmd.Dir = dir
 	// The PATH of the user's terminals, so the hooks of a repository find
 	// the tools they call: node, npx, and the rest.

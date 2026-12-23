@@ -46,6 +46,11 @@ func ShellPath() []string {
 				dirs = append(dirs, d)
 			}
 		}
+		// The folder of the git binary found off the PATH, so git and the
+		// hooks of a repository find their companions, as brew's do.
+		if d := BinDir(); d != "" && !Contains(dirs, d) {
+			dirs = append(dirs, d)
+		}
 		pathDirs = dirs
 	})
 	return pathDirs

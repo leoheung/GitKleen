@@ -1,12 +1,14 @@
 package git
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sync"
+	"time"
 )
 
 // Local runs git on this computer.
@@ -24,27 +26,26 @@ var (
 	gitBinPath string
 )
 
-// GitBinary is the git executable to run: "git" when it is on the PATH,
-// else the first of the well-known places that holds one. An app started
-// by a desktop has the system's PATH alone, so the package manager's git
-// is looked for directly, as VS Code does for node.
+// GitBinary is the git executable to run: "git" when it is on the PATH
+// and works, else the first of the well-known places whose git runs. An
+// app started by a desktop has the system's PATH alone, so the package
+// manager's git is looked for directly, as VS Code does for node. Each
+// candidate is tried with --version, as a place can hold the file yet
+// the sandbox refuse to run it.
 func GitBinary() string {
 	gitBinOnce.Do(func() {
-		if _, err := exec.LookPath("git"); err == nil {
-			gitBinPath = "git"
-			return
-		}
-		candidates := []string{}
+		candidates := []string{"git"}
 		if home, err := os.UserHomeDir(); err == nil && home != "" {
 			candidates = append(candidates, filepath.Join(home, ".harmonybrew", "bin", "git"))
 		}
 		candidates = append(candidates,
+			"/storage/Users/currentUser/.harmonybrew/bin/git",
 			"/usr/local/bin/git",
 			"/usr/bin/git",
 			"/bin/git",
 		)
 		for _, p := range candidates {
-			if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+			if works(p) {
 				gitBinPath = p
 				return
 			}
@@ -52,6 +53,14 @@ func GitBinary() string {
 		gitBinPath = "git"
 	})
 	return gitBinPath
+}
+
+// works tells whether the git at p runs and answers --version.
+func works(p string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, p, "--version").Output()
+	return err == nil && bytes.Contains(out, []byte("git version"))
 }
 
 // BinDir is the folder GitBinary is in, for the PATH of git and its hooks

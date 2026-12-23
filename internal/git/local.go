@@ -28,9 +28,22 @@ type local struct{}
 var (
 	gitBinOnce  sync.Once
 	gitBinPath  string
+	gitLibs     string // the loader's search path a non-PATH git needs
 	gitFound    bool   // whether a working git was found
 	gitNotFound string // what was tried and why each failed, for the UI
 )
+
+// bundledGit is the git shipped in the app's own libs folder: the sandbox
+// refuse to run the user's installed one, but runs what the app itself
+// brought. Its dependencies, renamed to end in .so as the package wants,
+// sit beside it and join the loader's path when it runs.
+const bundledGit = "/data/storage/el1/bundle/libs/arm64/libgit.so"
+
+// candidate is a place a git may be, with the library path it needs.
+type candidate struct {
+	path string
+	libs string
+}
 
 // GitBinary is the git executable to run: "git" when it is on the PATH
 // and works, else the first of the well-known places whose git runs. An
@@ -40,25 +53,23 @@ var (
 // the sandbox refuse to run it. When none works, NotFound tells why.
 func GitBinary() string {
 	gitBinOnce.Do(func() {
-		candidates := []string{"git"}
+		cands := []candidate{{"git", ""}, {bundledGit, filepath.Dir(bundledGit)}}
 		if home, err := os.UserHomeDir(); err == nil && home != "" {
-			candidates = append(candidates, filepath.Join(home, ".harmonybrew", "bin", "git"))
+			dir := filepath.Join(home, ".harmonybrew", "bin")
+			cands = append(cands, candidate{filepath.Join(dir, "git"), dir})
 		}
-		candidates = append(candidates,
-			"/storage/Users/currentUser/.harmonybrew/bin/git",
-			"/usr/local/bin/git",
-			"/usr/bin/git",
-			"/bin/git",
-		)
+		for _, dir := range []string{"/storage/Users/currentUser/.harmonybrew/bin", "/usr/local/bin", "/usr/bin", "/bin"} {
+			cands = append(cands, candidate{filepath.Join(dir, "git"), dir})
+		}
 		var notes []string
-		for _, p := range candidates {
-			out, err := probe(p)
+		for _, c := range cands {
+			out, err := probe(c.path, c.libs)
 			if err == nil && bytes.Contains(out, []byte("git version")) {
-				gitBinPath, gitFound = p, true
-				log.Printf("git: using %s", p)
+				gitBinPath, gitLibs, gitFound = c.path, c.libs, true
+				log.Printf("git: using %s", c.path)
 				return
 			}
-			notes = append(notes, p+": "+probeErr(err))
+			notes = append(notes, c.path+": "+probeErr(err))
 		}
 		gitNotFound = "git executable not found; tried " + strings.Join(notes, "; ")
 		log.Print(gitNotFound)
@@ -73,11 +84,15 @@ func NotFound() string {
 	return gitNotFound
 }
 
-// probe runs git --version at p, for the resolution.
-func probe(p string) ([]byte, error) {
+// probe runs git --version at p, with libs as its loader's search path.
+func probe(p, libs string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	return exec.CommandContext(ctx, p, "--version").Output()
+	cmd := exec.CommandContext(ctx, p, "--version")
+	if libs != "" {
+		cmd.Env = append(os.Environ(), "LD_LIBRARY_PATH="+libs)
+	}
+	return cmd.Output()
 }
 
 // probeErr names a probe's failure for the user.
@@ -108,6 +123,9 @@ func (*local) Exec(ctx context.Context, dir string, env []string, stdin io.Reade
 	// The PATH of the user's terminals, so the hooks of a repository find
 	// the tools they call: node, npx, and the rest.
 	cmd.Env = append(append(os.Environ(), "PATH="+Path()), env...)
+	if gitLibs != "" { // the git the app brought needs its own libraries
+		cmd.Env = append(cmd.Env, "LD_LIBRARY_PATH="+gitLibs)
+	}
 	if Env != nil {
 		cmd.Env = append(cmd.Env, Env(dir)...)
 	}

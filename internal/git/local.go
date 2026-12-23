@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -53,6 +54,13 @@ type candidate struct {
 // the sandbox refuse to run it. When none works, NotFound tells why.
 func GitBinary() string {
 	gitBinOnce.Do(func() {
+		// Where the sandbox forbids executing a file of the user's
+		// folders, as HarmonyOS's does, no probe finds a git: the engine
+		// answers the commands there.
+		if runtime.GOOS == "openharmony" {
+			gitBinPath, gitFound = "git", false
+			return
+		}
 		cands := []candidate{{"git", ""}, {bundledGit, filepath.Dir(bundledGit)}}
 		if home, err := os.UserHomeDir(); err == nil && home != "" {
 			dir := filepath.Join(home, ".harmonybrew", "bin")
@@ -115,8 +123,9 @@ func BinDir() string {
 
 func (*local) Exec(ctx context.Context, dir string, env []string, stdin io.Reader, stdout, stderr io.Writer, args ...string) error {
 	GitBinary()
-	if !gitFound {
-		return errors.New(gitNotFound)
+	if !gitFound || os.Getenv("GITKLEEN_ENGINE") == "1" {
+		// No git runs here: the engine answers instead, in git's words.
+		return runEngine(ctx, dir, stdin, stdout, stderr, args)
 	}
 	cmd := exec.CommandContext(ctx, gitBinPath, args...)
 	cmd.Dir = dir

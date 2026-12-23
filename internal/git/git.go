@@ -61,6 +61,11 @@ func OpenOn(run Runner, dir string) (*Repo, error) {
 	if err != nil && strings.Contains(err.Error(), "dubious ownership") {
 		return nil, &UnsafeError{Dir: dir, Host: run.Host()}
 	}
+	// No git on the computer at all: say that, not that the dir is not a
+	// repository, which would mislead.
+	if err != nil && strings.Contains(err.Error(), "git executable not found") {
+		return nil, errors.New(err.Error())
+	}
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	if err != nil || len(lines) != 2 {
 		return nil, errors.New(loc.GitNotRepo(dir))

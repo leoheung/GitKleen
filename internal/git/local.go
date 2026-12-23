@@ -3,10 +3,14 @@ package git
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -22,8 +26,10 @@ type local struct{}
 
 // gitBinOnce resolves the git binary once.
 var (
-	gitBinOnce sync.Once
-	gitBinPath string
+	gitBinOnce  sync.Once
+	gitBinPath  string
+	gitFound    bool   // whether a working git was found
+	gitNotFound string // what was tried and why each failed, for the UI
 )
 
 // GitBinary is the git executable to run: "git" when it is on the PATH
@@ -31,7 +37,7 @@ var (
 // app started by a desktop has the system's PATH alone, so the package
 // manager's git is looked for directly, as VS Code does for node. Each
 // candidate is tried with --version, as a place can hold the file yet
-// the sandbox refuse to run it.
+// the sandbox refuse to run it. When none works, NotFound tells why.
 func GitBinary() string {
 	gitBinOnce.Do(func() {
 		candidates := []string{"git"}
@@ -44,23 +50,43 @@ func GitBinary() string {
 			"/usr/bin/git",
 			"/bin/git",
 		)
+		var notes []string
 		for _, p := range candidates {
-			if works(p) {
-				gitBinPath = p
+			out, err := probe(p)
+			if err == nil && bytes.Contains(out, []byte("git version")) {
+				gitBinPath, gitFound = p, true
+				log.Printf("git: using %s", p)
 				return
 			}
+			notes = append(notes, p+": "+probeErr(err))
 		}
+		gitNotFound = "git executable not found; tried " + strings.Join(notes, "; ")
+		log.Print(gitNotFound)
 		gitBinPath = "git"
 	})
 	return gitBinPath
 }
 
-// works tells whether the git at p runs and answers --version.
-func works(p string) bool {
+// NotFound tells why no git was found, when GitBinary has none that runs.
+func NotFound() string {
+	GitBinary()
+	return gitNotFound
+}
+
+// probe runs git --version at p, for the resolution.
+func probe(p string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, p, "--version").Output()
-	return err == nil && bytes.Contains(out, []byte("git version"))
+	return exec.CommandContext(ctx, p, "--version").Output()
+}
+
+// probeErr names a probe's failure for the user.
+func probeErr(err error) string {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return fmt.Sprintf("ran but failed: %s", strings.TrimSpace(string(exit.Stderr)))
+	}
+	return err.Error()
 }
 
 // BinDir is the folder GitBinary is in, for the PATH of git and its hooks
@@ -73,7 +99,11 @@ func BinDir() string {
 }
 
 func (*local) Exec(ctx context.Context, dir string, env []string, stdin io.Reader, stdout, stderr io.Writer, args ...string) error {
-	cmd := exec.CommandContext(ctx, GitBinary(), args...)
+	GitBinary()
+	if !gitFound {
+		return errors.New(gitNotFound)
+	}
+	cmd := exec.CommandContext(ctx, gitBinPath, args...)
 	cmd.Dir = dir
 	// The PATH of the user's terminals, so the hooks of a repository find
 	// the tools they call: node, npx, and the rest.

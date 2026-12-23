@@ -12,6 +12,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 
 	"github.com/egoist/mygo"
@@ -34,6 +35,17 @@ var (
 )
 
 func main() {
+	// Diagnostic: the ohos port's GC has been seen letting live objects go
+	// (a nil *index.Entry drawn from a map of its own keys, and a zeroed ABI
+	// step kind in reflect's cache, both in one short run). With GC stopped
+	// neither can happen from a bad pointer bitmap; if the crash disappears
+	// here, the fault is in the collector, not in GitKleen's logic.
+	// Set MYGO_GC=on to put the collector back.
+	if os.Getenv("MYGO_GC") != "on" {
+		debug.SetGCPercent(-1)
+		log.Printf("gitkleen: GC disabled for the ohos heap-corruption test (MYGO_GC=on re-enables)")
+	}
+
 	// Run by git for a prompt, hand it to the running app.
 	if code, ok := askpass.Main(os.Args); ok {
 		os.Exit(code)

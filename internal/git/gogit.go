@@ -14,6 +14,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -598,12 +599,16 @@ func engineStatus(r *gitlib.Repository, root string, ig *ignorer, stdout, stderr
 		}
 	}
 
-	paths := make([]string, 0, len(idxFiles))
+	// The union of the two maps, each path once: a path with both a staged
+	// and an unmerged entry would otherwise be listed twice.
+	paths := make([]string, 0, len(idxFiles)+len(unmerged))
 	for p := range idxFiles {
 		paths = append(paths, p)
 	}
 	for p := range unmerged {
-		paths = append(paths, p)
+		if _, both := idxFiles[p]; !both {
+			paths = append(paths, p)
+		}
 	}
 	sort.Strings(paths)
 
@@ -612,7 +617,18 @@ func engineStatus(r *gitlib.Repository, root string, ig *ignorer, stdout, stderr
 			fmt.Fprintf(stdout, "u UU N... 0 0 0 0 000000 000000 000000 %s\x00", p)
 			continue
 		}
-		e := idxFiles[p]
+		// comma-ok, not a bare lookup: the two answer differently, and the
+		// difference is the whole diagnosis. A path of idxFiles' own keys
+		// cannot be absent, so "missing" means the map itself changed under
+		// us; "present but nil" means an entry was stored nil. Either way
+		// reading e.Mode would dereference NULL and kill the process on a
+		// background goroutine, where no recover runs -- so say it and skip.
+		e, ok := idxFiles[p]
+		if !ok || e == nil {
+			log.Printf("gitkleen: status: index entry lost for %q (present=%t, files=%d, unmerged=%d, entries=%d, version=%d)",
+				p, ok, len(idxFiles), len(unmerged), len(idx.Entries), idx.Version)
+			continue
+		}
 		hf, inHead := head[p]
 
 		var x, y byte = '.', '.'

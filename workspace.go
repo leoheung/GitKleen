@@ -206,14 +206,18 @@ func openFolders(ctx context.Context, run git.Runner, list lister, dir string) (
 		return "", nil, err
 	}
 	whole, found, ferr := findRepos(ctx, list, dir, 3, 64)
-	if ferr != nil || len(found) == 0 {
-		// Say what really went wrong: a folder that can't be listed (a
-		// sandbox keeping us out, say) is not one that merely holds no
-		// repositories, and the two read nothing alike to a user.
-		if ferr != nil {
-			log.Printf("gitkleen: open %q: listing under it failed: %v", dir, ferr)
-			return "", nil, ferr
+	if ferr != nil {
+		log.Printf("gitkleen: open %q: listing under it failed: %v", dir, ferr)
+		if errors.Is(ferr, os.ErrPermission) {
+			// The sandbox keeps the app out of the folder itself. That is
+			// not a state a message can fix, but choosing the folder in
+			// the file picker once can: say so, not "isn't a git
+			// repository", which the folder of repositories in it refutes.
+			return "", nil, &noAccessError{dir: dir}
 		}
+		return "", nil, ferr
+	}
+	if len(found) == 0 {
 		log.Printf("gitkleen: open %q: no repositories under it, folders seen:", dir)
 		if _, fs, lerr := list(ctx, dir); lerr != nil {
 			log.Printf("gitkleen:   list failed again: %v", lerr)
@@ -247,6 +251,15 @@ func firstErr(a, b error) error {
 	}
 	return b
 }
+
+// noAccessError says the sandbox keeps the app out of the folder itself,
+// as HarmonyOS's does for folders the user hasn't chosen in the file
+// picker, which grants one. Without this a folder of repositories reads
+// as "isn't a git repository", and the way in — choosing it once — is
+// nowhere in the message.
+type noAccessError struct{ dir string }
+
+func (e *noAccessError) Error() string { return loc.FolderNoAccess(e.dir) }
 
 // openLocal opens the repository dir is in on this computer, or the
 // workspace of those under it.

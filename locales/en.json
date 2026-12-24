@@ -1303,5 +1303,13 @@
   },
   "updateLater": "Later",
   "checkUpdatesMenu": "Check for Updates",
-  "menuApp": "GitKleen"
+  "menuApp": "GitKleen",
+  "folderNoAccess": "HarmonyOS keeps the app out of folders you haven't chosen in the file picker: choose {dir} once with the picker and it will open from Recent afterwards.",
+  "@folderNoAccess": {
+    "placeholders": {
+      "dir": {
+        "type": "String"
+      }
+    }
+  }
 }

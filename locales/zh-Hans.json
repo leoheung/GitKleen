@@ -482,5 +482,13 @@
   "opSync": "同步",
   "updateLater": "以后再说",
   "checkUpdatesMenu": "检查更新",
-  "menuApp": "GitKleen"
+  "menuApp": "GitKleen",
+  "folderNoAccess": "鸿蒙只允许应用访问你在文件选择器里选过的文件夹：通过“选择文件夹”再选一次 {dir} 即可，之后就能从最近打开直接进入。",
+  "@folderNoAccess": {
+    "placeholders": {
+      "dir": {
+        "type": "String"
+      }
+    }
+  }
 }

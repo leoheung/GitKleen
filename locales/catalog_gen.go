@@ -4889,3 +4889,13 @@ func MenuApp() string { return In(i18n.Locale()).MenuApp() }
 func (msgs Messages) MenuApp() string {
 	return Catalog.Format(msgs.locale, "menuApp", nil)
 }
+
+// FolderNoAccess says "HarmonyOS keeps the app out of folders you haven't chosen in the file picker: choose {dir} once with the picker and it will open from Recent afterwards."
+// in the language the app shows.
+func FolderNoAccess(dir string) string { return In(i18n.Locale()).FolderNoAccess(dir) }
+
+// FolderNoAccess says "HarmonyOS keeps the app out of folders you haven't chosen in the file picker: choose {dir} once with the picker and it will open from Recent afterwards."
+// in the language of msgs.
+func (msgs Messages) FolderNoAccess(dir string) string {
+	return Catalog.Format(msgs.locale, "folderNoAccess", map[string]any{"dir": dir})
+}

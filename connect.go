@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"os"
 	"path"
 	"strings"
 	"time"
@@ -214,7 +213,7 @@ func openSSH() {
 // newConnectPlan opens the dialog with the hosts of ~/.ssh/config, and
 // WSL's distributions on Windows.
 func newConnectPlan() connectPlan {
-	home, _ := os.UserHomeDir()
+	home := git.UserHome()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	return connectPlan{open: true, hosts: remote.ConfigHosts(home), distros: remote.Distros(ctx)}

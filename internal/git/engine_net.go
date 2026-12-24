@@ -97,10 +97,7 @@ func sshAuth(ep *transport.Endpoint, askDir string) (transport.AuthMethod, error
 			return a, nil
 		}
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return nil, err
-	}
+	home := userHome()
 	dir := filepath.Join(home, ".ssh")
 	names := []string{"id_ed25519", "id_ecdsa", "id_rsa", "id_dsa", "identity"}
 	var tried []string
@@ -125,7 +122,7 @@ func sshAuth(ep *transport.Endpoint, askDir string) (transport.AuthMethod, error
 				continue
 			}
 		}
-		return withKnownHosts(a)
+		return withKnownHosts(a, dir)
 	}
 	if len(tried) == 0 {
 		return nil, fmt.Errorf("no ssh key in %s (tried %s)", dir, strings.Join(names, ", "))
@@ -133,14 +130,17 @@ func sshAuth(ep *transport.Endpoint, askDir string) (transport.AuthMethod, error
 	return nil, fmt.Errorf("no usable ssh key in %s", dir)
 }
 
-// withKnownHosts checks the server against ~/.ssh/known_hosts as ssh
-// does; a host not in it is refused, its key to be added by the user.
-func withKnownHosts(a *gitssh.PublicKeys) (transport.AuthMethod, error) {
-	if db, err := gitssh.NewKnownHostsDb(); err == nil {
+// withKnownHosts checks the server against the known_hosts beside the
+// keys as ssh does; a host not in it is refused, its key to be added by
+// the user. The file is named outright: go-git looks under $HOME, which
+// on HarmonyOS is the app's sandbox, not the user's home.
+func withKnownHosts(a *gitssh.PublicKeys, dir string) (transport.AuthMethod, error) {
+	path := filepath.Join(dir, "known_hosts")
+	if db, err := gitssh.NewKnownHostsDb(path); err == nil {
 		a.HostKeyCallback = db.HostKeyCallback()
 	} else {
 		// No known_hosts at all: refuse rather than trust blindly.
-		return nil, errors.New("no ~/.ssh/known_hosts to check the server against; connect once with ssh to add its key")
+		return nil, fmt.Errorf("no %s to check the server against; connect once with ssh to add its key", path)
 	}
 	return a, nil
 }

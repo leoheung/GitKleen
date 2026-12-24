@@ -27,7 +27,7 @@ type clonePlan struct {
 
 // defaultParent is where clones go: ~/Projects when there is one.
 func defaultParent() string {
-	home, _ := os.UserHomeDir()
+	home := git.UserHome()
 	for _, d := range []string{"Projects", "projects", "Code", "code", "src"} {
 		if fi, err := os.Stat(filepath.Join(home, d)); err == nil && fi.IsDir() {
 			return filepath.Join(home, d)

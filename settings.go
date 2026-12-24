@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
+	"gitkleen/internal/git"
 	"gitkleen/internal/sysproxy"
 	loc "gitkleen/locales"
 )
@@ -266,8 +267,8 @@ func languageSelect(c *ui.Context) {
 
 // loadHomeKeys adds the private keys of ~/.ssh not set yet, by name.
 func loadHomeKeys() {
-	home, err := os.UserHomeDir()
-	if err != nil {
+	home := git.UserHome()
+	if home == "" {
 		return
 	}
 	var found []string
@@ -302,7 +303,7 @@ func privateKeyFile(p string) bool {
 
 // addSSHKeyFile adds a private key chosen, as one to try.
 func addSSHKeyFile() {
-	home, _ := os.UserHomeDir()
+	home := git.UserHome()
 	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 		Title:       loc.SshKeyDialog(),
 		DefaultPath: filepath.Join(home, ".ssh"),

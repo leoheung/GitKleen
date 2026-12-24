@@ -256,7 +256,7 @@ func (w *welcome) recentRow(c *ui.Context, location string) {
 
 // homeRelative writes a path under the home folder with ~.
 func homeRelative(p string) string {
-	if home, err := os.UserHomeDir(); err == nil && strings.HasPrefix(p, home+string(filepath.Separator)) {
+	if home := git.UserHome(); home != "" && strings.HasPrefix(p, home+string(filepath.Separator)) {
 		return "~" + p[len(home):]
 	}
 	return p

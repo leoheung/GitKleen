@@ -115,30 +115,33 @@ func (d *settingsDialog) view(c *ui.Context, withShortcuts bool, closed func()) 
 		ui.Column(c).Gap(12).Width(dialogWidth(c, 440)).Children(func() {
 			ui.Text(c, loc.Settings()).Bold().FontSize(15)
 			ui.Scroll(c).MaxHeight(h - t.Space(40)).Gap(12).Children(func() {
-				ui.Text(c, loc.ExternalEditor()).Bold().TextColor(t.TextMuted)
-				choices := editorChoices()
-				choice := prefs.Editor
-				switch choice {
-				case "":
-					choice = choices[0]
-				case "code", "cursor", "zed", "subl", "idea":
-				default:
-					choice = choices[len(choices)-1]
-				}
-				if ui.Select(c, &choice, choices).Label(loc.ExternalEditor()).Changed() {
-					switch choice {
-					case choices[0]:
-						prefs.Editor = ""
-					case choices[len(choices)-1]:
-						prefs.Editor = " " // typed below
-					default:
-						prefs.Editor = choice
-					}
-				}
-				if choice == choices[len(choices)-1] {
-					ui.TextInput(c, &prefs.Editor).Placeholder(loc.EditorCommandPlaceholder()).Label(loc.EditorCommand())
-				}
-				ui.Text(c, loc.EditorLineHint()).FontSize(11).TextColor(t.TextMuted)
+				// Hidden on HarmonyOS: no external editors to launch
+				// there. Kept commented to restore easily.
+				//
+				// ui.Text(c, loc.ExternalEditor()).Bold().TextColor(t.TextMuted)
+				// choices := editorChoices()
+				// choice := prefs.Editor
+				// switch choice {
+				// case "":
+				// 	choice = choices[0]
+				// case "code", "cursor", "zed", "subl", "idea":
+				// default:
+				// 	choice = choices[len(choices)-1]
+				// }
+				// if ui.Select(c, &choice, choices).Label(loc.ExternalEditor()).Changed() {
+				// 	switch choice {
+				// 	case choices[0]:
+				// 		prefs.Editor = ""
+				// 	case choices[len(choices)-1]:
+				// 		prefs.Editor = " " // typed below
+				// 	default:
+				// 		prefs.Editor = choice
+				// 	}
+				// }
+				// if choice == choices[len(choices)-1] {
+				// 	ui.TextInput(c, &prefs.Editor).Placeholder(loc.EditorCommandPlaceholder()).Label(loc.EditorCommand())
+				// }
+				// ui.Text(c, loc.EditorLineHint()).FontSize(11).TextColor(t.TextMuted)
 				ui.Text(c, loc.Language()).Bold().TextColor(t.TextMuted)
 				languageSelect(c)
 				ui.Text(c, loc.Appearance()).Bold().TextColor(t.TextMuted)
@@ -176,17 +179,20 @@ func (d *settingsDialog) view(c *ui.Context, withShortcuts bool, closed func()) 
 				} else {
 					ui.Text(c, loc.ProxyHint()).FontSize(11).TextColor(t.TextMuted).Wrap()
 				}
-				if withShortcuts {
-					ui.Text(c, loc.Shortcuts()).Bold().TextColor(t.TextMuted)
-					ui.Column(c).Gap(6).Children(func() {
-						for _, k := range shortcuts() {
-							ui.Row(c.Key(k.keys)).Gap(12).Children(func() {
-								ui.Text(c, k.keys).Font("monospace").FontSize(12).Width(96)
-								ui.Text(c, k.does).FontSize(12).TextColor(t.TextMuted).Grow(1).Basis(0)
-							})
-						}
-					})
-				}
+				// Hidden on HarmonyOS: the keyboard shortcuts listed are
+				// the desktop's. Kept commented to restore easily.
+				//
+				// if withShortcuts {
+				// 	ui.Text(c, loc.Shortcuts()).Bold().TextColor(t.TextMuted)
+				// 	ui.Column(c).Gap(6).Children(func() {
+				// 		for _, k := range shortcuts() {
+				// 			ui.Row(c.Key(k.keys)).Gap(12).Children(func() {
+				// 				ui.Text(c, k.keys).Font("monospace").FontSize(12).Width(96)
+				// 				ui.Text(c, k.does).FontSize(12).TextColor(t.TextMuted).Grow(1).Basis(0)
+				// 			})
+				// 		}
+				// 	})
+				// }
 			})
 			ui.Row(c).Justify(ui.End).Children(func() {
 				if ui.PrimaryButton(c, loc.Done()).Clicked() {

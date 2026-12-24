@@ -114,17 +114,17 @@ func (a *app) repoMenu(m *ui.Menu) {
 	if m.Item(loc.PullRequestsMenu()).Chosen() {
 		a.openPulls()
 	}
-	if a.local() && m.Item(loc.ShowInFolder()).Chosen() {
-		mygo.Shell.ShowItemInFolder(a.repo.Dir)
-	}
-	if m.Item(loc.OpenRepoInEditor()).Chosen() {
-		a.openInEditor(a.repo.Dir, 0)
-	}
-	m.Separator()
 	// Hidden on HarmonyOS (the app runs with the built-in engine, no CLI
 	// to install, and the welcome page covers opening); kept commented to
 	// restore easily. The macOS menu bar keeps its own copies in appMenu.
 	//
+	// if a.local() && m.Item(loc.ShowInFolder()).Chosen() {
+	// 	mygo.Shell.ShowItemInFolder(a.repo.Dir)
+	// }
+	// if m.Item(loc.OpenRepoInEditor()).Chosen() {
+	// 	a.openInEditor(a.repo.Dir, 0)
+	// }
+	m.Separator()
 	// if m.Item(loc.MenuOpenRepo()).Chosen() {
 	// 	showWelcome()
 	// }

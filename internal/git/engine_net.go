@@ -106,10 +106,13 @@ func sshAuth(ep *transport.Endpoint, askDir string) (transport.AuthMethod, error
 	dir := filepath.Join(home, ".ssh")
 	names := []string{"id_ed25519", "id_ecdsa", "id_rsa", "id_dsa", "identity"}
 	var tried []string
+	var readErrs []string
 	for _, name := range names {
 		path := filepath.Join(dir, name)
 		pem, err := os.ReadFile(path)
 		if err != nil {
+			log.Printf("gitkleen: ssh: read %s: %v", path, err)
+			readErrs = append(readErrs, name+": "+err.Error())
 			continue
 		}
 		tried = append(tried, name)
@@ -130,9 +133,58 @@ func sshAuth(ep *transport.Endpoint, askDir string) (transport.AuthMethod, error
 		return withKnownHosts(a, dir)
 	}
 	if len(tried) == 0 {
-		return nil, fmt.Errorf("no ssh key in %s (tried %s)", dir, strings.Join(names, ", "))
+		// The reads all failed: on HarmonyOS the picker grants the
+		// folders it was asked for, and ~/.ssh was never one of them.
+		// Ask for it once, as the folder picker does for a repository;
+		// the grant persists, so this is asked only the first time.
+		if AskFolder != nil {
+			if picked, ok := AskFolder(dir); ok && picked != "" {
+				return sshAuthIn(ep, askDir, picked)
+			}
+		}
+		return nil, fmt.Errorf("no ssh key readable in %s (%s); grant the folder access and retry", dir, strings.Join(readErrs, "; "))
 	}
 	return nil, fmt.Errorf("no usable ssh key in %s", dir)
+}
+
+// AskFolder puts a folder to the system's picker for its grant, as the
+// app opens a repository: on HarmonyOS the app reads only what the
+// picker granted, and ~/.ssh needs its own grant. It answers the folder
+// picked, "" and false when the user cancels. The app sets it.
+var AskFolder func(dir string) (string, bool)
+
+// sshAuthIn retries the keys in the folder the picker just granted.
+func sshAuthIn(ep *transport.Endpoint, askDir, dir string) (transport.AuthMethod, error) {
+	user := ep.User
+	if user == "" {
+		user = "git"
+	}
+	names := []string{"id_ed25519", "id_ecdsa", "id_rsa", "id_dsa", "identity"}
+	var readErrs []string
+	for _, name := range names {
+		path := filepath.Join(dir, name)
+		pem, err := os.ReadFile(path)
+		if err != nil {
+			readErrs = append(readErrs, name+": "+err.Error())
+			continue
+		}
+		a, err := gitssh.NewPublicKeys(user, pem, "")
+		if err != nil {
+			var missing *ssh.PassphraseMissingError
+			if !errors.As(err, &missing) {
+				continue
+			}
+			pass, aerr := askOrCancel(askDir, "Passphrase for "+path)
+			if aerr != nil {
+				return nil, aerr
+			}
+			if a, err = gitssh.NewPublicKeys(user, pem, pass); err != nil {
+				continue
+			}
+		}
+		return withKnownHosts(a, dir)
+	}
+	return nil, fmt.Errorf("no ssh key readable in %s (%s)", dir, strings.Join(readErrs, "; "))
 }
 
 // withKnownHosts checks the server against the known_hosts beside the

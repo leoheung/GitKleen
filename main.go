@@ -84,6 +84,7 @@ func main() {
 		}
 		git.Env = gitEnv
 		git.Ask = askUser // the engine's network commands ask as askpass does
+		git.AskFolder = askFolderGrant
 		mygo.App.OnQuit(closeHosts)
 		// Quitting with a file edited and not saved asks, in its window,
 		// a window at a time; quitting goes on once each is saved or given up.
@@ -181,6 +182,23 @@ func open(repo *git.Repo) {
 	a.win.OnClosed(func() { delete(apps, key) })
 	a.start()
 	closeWelcome()
+}
+
+// askFolderGrant asks for a folder's access through the system's picker,
+// as opening a repository does: on HarmonyOS the app reads only the
+// folders the picker granted, and ~/.ssh needs its own grant before the
+// engine can read its keys. The picker starts in dir; the grant persists
+// (mygo's shell persists it), so this is asked only the first time.
+func askFolderGrant(dir string) (string, bool) {
+	_, _ = mygo.Dialog.Message(mygo.MessageOptions{
+		Title:   loc.SshKeyDialog(),
+		Message: "GitKleen needs access to " + dir + " to read your ssh keys. Pick that folder in the next dialog.",
+	})
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: loc.SshKeyDialog(), Directory: true, DefaultPath: dir})
+	if err != nil || len(paths) == 0 {
+		return "", false
+	}
+	return paths[0], true
 }
 
 // pickAndOpen asks for a repository's folder and opens it. The dialogs

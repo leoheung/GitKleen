@@ -22,15 +22,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-git/go-git/v5/config"
 	gitlib "github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/filemode"
-	"github.com/go-git/go-git/v5/plumbing/storer"
 	fdiff "github.com/go-git/go-git/v5/plumbing/format/diff"
 	"github.com/go-git/go-git/v5/plumbing/format/gitignore"
 	"github.com/go-git/go-git/v5/plumbing/format/index"
 	"github.com/go-git/go-git/v5/plumbing/object"
+	"github.com/go-git/go-git/v5/plumbing/storer"
 )
 
 // runEngine runs a git command with the engine, printing what git would
@@ -154,9 +154,12 @@ func (e *engineRunner) WriteFile(_ context.Context, path string, data []byte) er
 }
 
 func (e *engineRunner) RemoveAll(_ context.Context, path string) error { return os.RemoveAll(path) }
-func (e *engineRunner) Exists(_ context.Context, path string) bool     { _, err := os.Stat(path); return err == nil }
-func (e *engineRunner) Join(dir, rel string) string                    { return filepath.Join(dir, rel) }
-func (e *engineRunner) Host() string                                   { return "" }
+func (e *engineRunner) Exists(_ context.Context, path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+func (e *engineRunner) Join(dir, rel string) string { return filepath.Join(dir, rel) }
+func (e *engineRunner) Host() string                { return "" }
 
 // fail writes git's fatal line and returns the error of the call.
 func fail(stderr io.Writer, format string, a ...any) error {
@@ -252,13 +255,38 @@ func upstreamOf(r *gitlib.Repository, branch string) string {
 	return b.Remote + "/" + short
 }
 
-// resolveRev resolves a revision, as rev-parse reads one.
+// resolveRev resolves a revision, as rev-parse reads one. @{upstream}
+// and @{u} are answered here: go-git's parser reads them but its
+// resolver has no case for them, so every push dialog (Outgoing asks
+// @{upstream}..HEAD) failed with bad revision.
 func resolveRev(r *gitlib.Repository, rev string) (plumbing.Hash, error) {
+	if rest, ok := cutUpstream(rev); ok {
+		branch := rest
+		if branch == "" {
+			branch = headBranch(r)
+		}
+		up := upstreamOf(r, branch)
+		if up == "" {
+			return plumbing.ZeroHash, fmt.Errorf("no upstream configured for branch '%s'", branch)
+		}
+		return resolveRev(r, up)
+	}
 	h, err := r.ResolveRevision(plumbing.Revision(rev))
 	if err != nil {
 		return plumbing.ZeroHash, err
 	}
 	return *h, nil
+}
+
+// cutUpstream splits <branch>@{upstream} or @{u} into the branch ("" for
+// the current one), true when rev is one of those.
+func cutUpstream(rev string) (string, bool) {
+	for _, suffix := range []string{"@{upstream}", "@{u}"} {
+		if strings.HasSuffix(rev, suffix) {
+			return strings.TrimSuffix(rev, suffix), true
+		}
+	}
+	return "", false
 }
 
 // peelCommit follows a tag object to the commit it names, false when the

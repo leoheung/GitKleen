@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -97,7 +98,11 @@ func sshAuth(ep *transport.Endpoint, askDir string) (transport.AuthMethod, error
 			return a, nil
 		}
 	}
-	home := userHome()
+	// The repository's own tree names the user's home on HarmonyOS: the
+	// process cwd is the sandbox, and listing /storage/Users may be
+	// refused, so askDir (the working tree) is the surest answer there.
+	home := userHomeFrom(askDir)
+	log.Printf("gitkleen: ssh: home=%q keys dir=%q", home, filepath.Join(home, ".ssh"))
 	dir := filepath.Join(home, ".ssh")
 	names := []string{"id_ed25519", "id_ecdsa", "id_rsa", "id_dsa", "identity"}
 	var tried []string

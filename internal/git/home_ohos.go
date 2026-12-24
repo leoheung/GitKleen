@@ -5,7 +5,6 @@ package git
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 )
 
@@ -13,21 +12,22 @@ import (
 // sets HOME to its own sandbox (mygo keeps settings there), so
 // os.UserHomeDir answers the sandbox, not the user's home: the ssh keys
 // and known_hosts of the terminals are under /storage/Users/<name>.
-// The user folder holding the repositories is found from the working
-// directory when it is under /storage/Users, else the first user folder
-// there; HOME stays the fallback.
-func userHome() string {
-	if runtime.IsOpenharmony {
-		if wd, err := os.Getwd(); err == nil {
-			if h, ok := storageUserHome(wd); ok {
-				return h
-			}
+func userHome() string { return userHomeFrom("") }
+
+// userHomeFrom finds the user's home, the hint (a repository's working
+// tree) first: the process cwd is the sandbox and listing /storage/Users
+// may be refused, but the tree's path names the user outright. Then the
+// cwd, then the first user folder under /storage/Users; HOME last.
+func userHomeFrom(hint string) string {
+	for _, p := range []string{hint, cwd()} {
+		if h, ok := storageUserHome(p); ok {
+			return h
 		}
-		if entries, err := os.ReadDir("/storage/Users"); err == nil {
-			for _, e := range entries {
-				if e.IsDir() && e.Name() != "Public" {
-					return filepath.Join("/storage/Users", e.Name())
-				}
+	}
+	if entries, err := os.ReadDir("/storage/Users"); err == nil {
+		for _, e := range entries {
+			if e.IsDir() && e.Name() != "Public" {
+				return filepath.Join("/storage/Users", e.Name())
 			}
 		}
 	}
@@ -35,6 +35,11 @@ func userHome() string {
 		return h
 	}
 	return ""
+}
+
+func cwd() string {
+	wd, _ := os.Getwd()
+	return wd
 }
 
 // UserHome is userHome for the app: ~/.ssh and the folders of the user,

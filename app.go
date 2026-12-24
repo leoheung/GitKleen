@@ -857,7 +857,7 @@ func (a *app) discard(c git.Change) {
 			host = loc.ThisComputer()
 		}
 		a.ask(loc.DeleteTitle(), loc.DeleteMessage(c.Path, host), loc.DeleteButton(), func() {
-			a.run(loc.OpDiscard(), func(ctx context.Context) error { return a.repo.Remove(ctx, c.Path) }, nil)
+			a.run(loc.OpDiscard(), func(ctx context.Context) error { return removeUntracked(ctx, a.repo, c.Path) }, nil)
 		})
 		return
 	}
@@ -909,7 +909,7 @@ func (a *app) discardAll() {
 			}
 			for _, p := range untracked {
 				if !a.local() || !hasTrash {
-					if err := a.repo.Remove(ctx, p); err != nil {
+					if err := removeUntracked(ctx, a.repo, p); err != nil {
 						return err
 					}
 					continue

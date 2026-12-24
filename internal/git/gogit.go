@@ -1331,17 +1331,18 @@ func formatRef(r *gitlib.Repository, ref *plumbing.Reference, format string) str
 		track := ""
 		if up != "" {
 			if uh, err := resolveRev(r, up); err == nil {
-				if bh, ok := headHash(r); ok {
-					ahead, behind := aheadBehind(r, bh, uh)
-					switch {
-					case ahead == 0 && behind == 0:
-					case behind == 0:
-						track = fmt.Sprintf("[ahead %d]", ahead)
-					case ahead == 0:
-						track = fmt.Sprintf("[behind %d]", behind)
-					default:
-						track = fmt.Sprintf("[ahead %d, behind %d]", ahead, behind)
-					}
+				// The track is the branch's own standing against its
+				// upstream, whatever HEAD points at now: for-each-ref
+				// answers for every ref, not only the checked-out one.
+				ahead, behind := aheadBehind(r, ref.Hash(), uh)
+				switch {
+				case ahead == 0 && behind == 0:
+				case behind == 0:
+					track = fmt.Sprintf("[ahead %d]", ahead)
+				case ahead == 0:
+					track = fmt.Sprintf("[behind %d]", behind)
+				default:
+					track = fmt.Sprintf("[ahead %d, behind %d]", ahead, behind)
 				}
 			} else {
 				track = "[gone]"

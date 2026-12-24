@@ -2,6 +2,8 @@ package git
 
 import (
 	"context"
+	"fmt"
+	"log"
 	"slices"
 	"strconv"
 	"strings"
@@ -41,6 +43,13 @@ func (r *Repo) Tracks(ctx context.Context) ([]BranchTrack, error) {
 		tr := BranchTrack{Name: f[0], Upstream: f[1]}
 		tr.Ahead, tr.Behind = parseTrack(f[2])
 		tracks = append(tracks, tr)
+	}
+	if len(tracks) > 0 {
+		parts := make([]string, len(tracks))
+		for i, tr := range tracks {
+			parts[i] = fmt.Sprintf("%s->%s +%d-%d", tr.Name, tr.Upstream, tr.Ahead, tr.Behind)
+		}
+		log.Printf("gitkleen: tracks: %s", strings.Join(parts, "; "))
 	}
 	return tracks, nil
 }

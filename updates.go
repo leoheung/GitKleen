@@ -176,11 +176,20 @@ func message(title, text string) {
 	_, _ = mygo.Dialog.Message(mygo.MessageOptions{Title: title, Message: text})
 }
 
-// about tells the version. The dialog waits: call it on a goroutine.
+// about opens the project's page in the browser, as the user asked: the
+// repository is the about page now. Call it on a goroutine (Shell waits
+// for the main thread, and a menu's click may be on it).
 func about() {
-	_, _ = mygo.Dialog.Message(mygo.MessageOptions{
-		Title:   loc.About(),
-		Message: "GitKleen " + mygo.App.Version(),
-		Detail:  loc.AboutDetail(),
-	})
+	_ = mygo.Shell.OpenExternal("https://github.com/leoheung/GitKleen")
 }
+
+// aboutDialog told the version in a message box, before about opened the
+// project's page. Kept to restore easily.
+//
+// func aboutDialog() {
+// 	_, _ = mygo.Dialog.Message(mygo.MessageOptions{
+// 		Title:   loc.About(),
+// 		Message: "GitKleen " + mygo.App.Version(),
+// 		Detail:  loc.AboutDetail(),
+// 	})
+// }

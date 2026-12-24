@@ -121,36 +121,39 @@ func (a *app) repoMenu(m *ui.Menu) {
 		a.openInEditor(a.repo.Dir, 0)
 	}
 	m.Separator()
-	if m.Item(loc.MenuOpenRepo()).Chosen() {
-		showWelcome()
-	}
-	if m.Item(loc.SshMenu()).Chosen() {
-		openSSH()
-	}
-	if recent := recentRepos(); len(recent) > 0 || len(prefs.Remotes) > 0 {
-		m.Submenu(loc.MenuRecent(), func(m *ui.Menu) {
-			for _, l := range prefs.Remotes {
-				if m.Item(l).Chosen() {
-					if host, dir, ok := parseLocation(l); ok {
-						showWelcome()
-						welcomeWin.connect(host, dir)
-					}
-				}
-			}
-			for _, dir := range recent {
-				if m.Item(homeRelative(dir)).Chosen() {
-					openDir(dir)
-				}
-			}
-		})
-	}
-	if m.Item(loc.MenuInstallCLI()).Chosen() {
-		go installLauncher()
-	}
-	if m.Item(loc.MenuUninstallCLI()).Chosen() {
-		go uninstallLauncher()
-	}
-	m.Separator()
+	// Hidden on HarmonyOS (the app runs with the built-in engine, no CLI
+	// to install, and the welcome page covers opening); kept commented to
+	// restore easily. The macOS menu bar keeps its own copies in appMenu.
+	//
+	// if m.Item(loc.MenuOpenRepo()).Chosen() {
+	// 	showWelcome()
+	// }
+	// if m.Item(loc.SshMenu()).Chosen() {
+	// 	openSSH()
+	// }
+	// if recent := recentRepos(); len(recent) > 0 || len(prefs.Remotes) > 0 {
+	// 	m.Submenu(loc.MenuRecent(), func(m *ui.Menu) {
+	// 		for _, l := range prefs.Remotes {
+	// 			if m.Item(l).Chosen() {
+	// 				if host, dir, ok := parseLocation(l); ok {
+	// 					showWelcome()
+	// 					welcomeWin.connect(host, dir)
+	// 				}
+	// 			}
+	// 		}
+	// 		for _, dir := range recent {
+	// 			if m.Item(homeRelative(dir)).Chosen() {
+	// 				openDir(dir)
+	// 			}
+	// 		}
+	// 	})
+	// }
+	// if m.Item(loc.MenuInstallCLI()).Chosen() {
+	// 	go installLauncher()
+	// }
+	// if m.Item(loc.MenuUninstallCLI()).Chosen() {
+	// 	go uninstallLauncher()
+	// }
 	if m.Item(loc.SettingsMenu()).Chosen() {
 		a.settings.open = true
 	}

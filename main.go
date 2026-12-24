@@ -83,6 +83,7 @@ func main() {
 			mygo.App.OnQuit(func() { s.Close() })
 		}
 		git.Env = gitEnv
+		git.Ask = askUser // the engine's network commands ask as askpass does
 		mygo.App.OnQuit(closeHosts)
 		// Quitting with a file edited and not saved asks, in its window,
 		// a window at a time; quitting goes on once each is saved or given up.

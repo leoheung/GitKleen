@@ -6,9 +6,9 @@ package git
 // out of reach there. The engine reads the same commands and prints what
 // git prints, so the parsing of the app stays as it is.
 //
-// What it does not do yet says so, in git's fatal words' place, where an
-// error toast shows: the network ones (fetch, push, pull, clone) and the
-// history-rewriting ones (merge, rebase, stash, apply, revert).
+// The network ones (fetch, push, pull, ls-remote) run through go-git's
+// transports in engine_net.go, with merge and rebase beside them; clone,
+// stash, apply and revert still say so in git's fatal words' place.
 
 import (
 	"context"
@@ -113,6 +113,18 @@ func runEngine(ctx context.Context, dir string, stdin io.Reader, stdout, stderr 
 		return engineBranch(repo, rest, stderr)
 	case "tag":
 		return engineTag(repo, rest, stderr)
+	case "fetch":
+		return engineFetch(ctx, repo, root, rest, stdout, stderr)
+	case "push":
+		return enginePush(ctx, repo, root, rest, stdout, stderr)
+	case "pull":
+		return enginePull(ctx, repo, root, rest, stdout, stderr)
+	case "ls-remote":
+		return engineLsRemote(ctx, repo, root, rest, stdout, stderr)
+	case "merge":
+		return engineMerge(ctx, repo, root, rest, stdout, stderr)
+	case "rebase":
+		return engineRebase(ctx, repo, root, rest, stdout, stderr)
 	}
 
 	fmt.Fprintf(stderr, "fatal: %s is not supported by the built-in git engine yet; run GitKleen where a git binary works for it\n", cmd)

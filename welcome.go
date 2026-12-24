@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"errors"
+	"log"
 	"os"
 	"path"
 	"path/filepath"
@@ -297,6 +298,7 @@ func (w *welcome) failed(dir string, err error) {
 	if err == nil {
 		return
 	}
+	log.Printf("gitkleen: welcome: %q did not open: %v", dir, err)
 	w.errMsg = err.Error()
 	var unsafe *git.UnsafeError
 	if errors.As(err, &unsafe) {

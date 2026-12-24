@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path"
 	"path/filepath"
@@ -206,6 +207,21 @@ func openFolders(ctx context.Context, run git.Runner, list lister, dir string) (
 	}
 	whole, found, ferr := findRepos(ctx, list, dir, 3, 64)
 	if ferr != nil || len(found) == 0 {
+		// Say what really went wrong: a folder that can't be listed (a
+		// sandbox keeping us out, say) is not one that merely holds no
+		// repositories, and the two read nothing alike to a user.
+		if ferr != nil {
+			log.Printf("gitkleen: open %q: listing under it failed: %v", dir, ferr)
+			return "", nil, ferr
+		}
+		log.Printf("gitkleen: open %q: no repositories under it, folders seen:", dir)
+		if _, fs, lerr := list(ctx, dir); lerr != nil {
+			log.Printf("gitkleen:   list failed again: %v", lerr)
+		} else {
+			for _, f := range fs {
+				log.Printf("gitkleen:   %q repo=%t", f.path, f.repo)
+			}
+		}
 		return "", nil, err // not a repository, nor a folder of them
 	}
 	var repos []*git.Repo
@@ -213,6 +229,7 @@ func openFolders(ctx context.Context, run git.Runner, list lister, dir string) (
 	for _, p := range found {
 		r, err := git.OpenOn(run, p)
 		if err != nil {
+			log.Printf("gitkleen: open %q: repository %q did not open: %v", dir, p, err)
 			first = firstErr(first, err)
 			continue
 		}

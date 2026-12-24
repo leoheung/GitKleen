@@ -50,6 +50,7 @@ func main() {
 	if code, ok := askpass.Main(os.Args); ok {
 		os.Exit(code)
 	}
+	preferGoDNS() // HarmonyOS: musl's getaddrinfo fails in the sandbox
 	mygo.App.SetName("GitKleen")
 	// An app started from the Finder or the Dock has the system's PATH
 	// alone; the login shell's has the tools the user installed, which the

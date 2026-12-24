@@ -1311,5 +1311,25 @@
         "type": "String"
       }
     }
-  }
+  },
+  "sshSetupTitle": "SSH setup required",
+  "sshSetupHint": "GitKleen reads your SSH keys from {dir} to pull and push over SSH. HarmonyOS only lets the app read folders you grant in the system picker, so choose that folder once; the grant is remembered.",
+  "@sshSetupHint": {
+    "placeholders": {
+      "dir": {
+        "type": "String"
+      }
+    }
+  },
+  "sshSetupChoose": "Choose .ssh folder",
+  "sshSetupReady": "SSH keys ready",
+  "sshSetupMissing": "No SSH private key found in {dir}. Add one (e.g. id_ed25519), then check again.",
+  "@sshSetupMissing": {
+    "placeholders": {
+      "dir": {
+        "type": "String"
+      }
+    }
+  },
+  "sshSetupRecheck": "Check again"
 }

@@ -36,6 +36,11 @@ type welcome struct {
 	// zone shows.
 	dragging bool
 	settings settingsDialog
+	// sshSetup is the first-run gate on HarmonyOS: the sandbox reads only
+	// picker-granted folders, so ~/.ssh needs its grant before any Pull
+	// can work. Checked once when the window opens; the modal stays until
+	// a key reads (Escape reopens it).
+	sshSetup sshSetupState
 	updFn    func(func()) // runs on the main thread: the window's Update, or the tests'
 	// opener opens what the page chose: windows of their own by default,
 	// or into the workspace that asked for a repository.
@@ -65,6 +70,7 @@ func showWelcome() {
 		return
 	}
 	w := &welcome{recent: recentRepos()}
+	w.sshSetup.init()
 	w.win = mygo.NewWindow(customTitleBar(mygo.WindowOptions{
 		Title:     "GitKleen",
 		Width:     520,
@@ -122,6 +128,7 @@ func recentRepos() []string {
 
 func (w *welcome) view(c *ui.Context) {
 	hideScrollbars(c)
+	defer w.sshSetup.view(c) // the first-run gate, over the other dialogs
 	defer w.cloneView(c)
 	defer w.connectView(c)
 	defer w.cred.view(c)

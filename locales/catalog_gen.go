@@ -4899,3 +4899,63 @@ func FolderNoAccess(dir string) string { return In(i18n.Locale()).FolderNoAccess
 func (msgs Messages) FolderNoAccess(dir string) string {
 	return Catalog.Format(msgs.locale, "folderNoAccess", map[string]any{"dir": dir})
 }
+
+// SshSetupTitle says "SSH setup required"
+// in the language the app shows.
+func SshSetupTitle() string { return In(i18n.Locale()).SshSetupTitle() }
+
+// SshSetupTitle says "SSH setup required"
+// in the language of msgs.
+func (msgs Messages) SshSetupTitle() string {
+	return Catalog.Format(msgs.locale, "sshSetupTitle", nil)
+}
+
+// SshSetupHint says "GitKleen reads your SSH keys from {dir} to pull and push over SSH. HarmonyOS only lets the app read folders you grant in the system picker, so choose that folder once; the grant is remembered."
+// in the language the app shows.
+func SshSetupHint(dir string) string { return In(i18n.Locale()).SshSetupHint(dir) }
+
+// SshSetupHint says "GitKleen reads your SSH keys from {dir} to pull and push over SSH. HarmonyOS only lets the app read folders you grant in the system picker, so choose that folder once; the grant is remembered."
+// in the language of msgs.
+func (msgs Messages) SshSetupHint(dir string) string {
+	return Catalog.Format(msgs.locale, "sshSetupHint", map[string]any{"dir": dir})
+}
+
+// SshSetupChoose says "Choose .ssh folder"
+// in the language the app shows.
+func SshSetupChoose() string { return In(i18n.Locale()).SshSetupChoose() }
+
+// SshSetupChoose says "Choose .ssh folder"
+// in the language of msgs.
+func (msgs Messages) SshSetupChoose() string {
+	return Catalog.Format(msgs.locale, "sshSetupChoose", nil)
+}
+
+// SshSetupReady says "SSH keys ready"
+// in the language the app shows.
+func SshSetupReady() string { return In(i18n.Locale()).SshSetupReady() }
+
+// SshSetupReady says "SSH keys ready"
+// in the language of msgs.
+func (msgs Messages) SshSetupReady() string {
+	return Catalog.Format(msgs.locale, "sshSetupReady", nil)
+}
+
+// SshSetupMissing says "No SSH private key found in {dir}. Add one (e.g. id_ed25519), then check again."
+// in the language the app shows.
+func SshSetupMissing(dir string) string { return In(i18n.Locale()).SshSetupMissing(dir) }
+
+// SshSetupMissing says "No SSH private key found in {dir}. Add one (e.g. id_ed25519), then check again."
+// in the language of msgs.
+func (msgs Messages) SshSetupMissing(dir string) string {
+	return Catalog.Format(msgs.locale, "sshSetupMissing", map[string]any{"dir": dir})
+}
+
+// SshSetupRecheck says "Check again"
+// in the language the app shows.
+func SshSetupRecheck() string { return In(i18n.Locale()).SshSetupRecheck() }
+
+// SshSetupRecheck says "Check again"
+// in the language of msgs.
+func (msgs Messages) SshSetupRecheck() string {
+	return Catalog.Format(msgs.locale, "sshSetupRecheck", nil)
+}

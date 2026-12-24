@@ -490,5 +490,25 @@
         "type": "String"
       }
     }
-  }
+  },
+  "sshSetupTitle": "需要先配置 SSH",
+  "sshSetupHint": "GitKleen 需要从 {dir} 读取 SSH 密钥才能通过 SSH 拉取和推送。HarmonyOS 只允许应用读取你在系统选择器中授权过的文件夹，请选择该文件夹（仅需一次，授权会被记住）。",
+  "@sshSetupHint": {
+    "placeholders": {
+      "dir": {
+        "type": "String"
+      }
+    }
+  },
+  "sshSetupChoose": "选择 .ssh 文件夹",
+  "sshSetupReady": "SSH 密钥已就绪",
+  "sshSetupMissing": "在 {dir} 中没有找到 SSH 私钥。请先添加一个（如 id_ed25519），然后再检查。",
+  "@sshSetupMissing": {
+    "placeholders": {
+      "dir": {
+        "type": "String"
+      }
+    }
+  },
+  "sshSetupRecheck": "重新检查"
 }

@@ -4959,3 +4959,13 @@ func SshSetupRecheck() string { return In(i18n.Locale()).SshSetupRecheck() }
 func (msgs Messages) SshSetupRecheck() string {
 	return Catalog.Format(msgs.locale, "sshSetupRecheck", nil)
 }
+
+// ThisComputer says "this computer"
+// in the language the app shows.
+func ThisComputer() string { return In(i18n.Locale()).ThisComputer() }
+
+// ThisComputer says "this computer"
+// in the language of msgs.
+func (msgs Messages) ThisComputer() string {
+	return Catalog.Format(msgs.locale, "thisComputer", nil)
+}

@@ -851,8 +851,12 @@ var trash = func(path string) error { return mygo.Shell.TrashItem(path) }
 
 // discard throws a change of the working tree away, once the user says so.
 func (a *app) discard(c git.Change) {
-	if c.Work == '?' && !a.local() { // no trash to reach over SSH: deleted
-		a.ask(loc.DeleteTitle(), loc.DeleteMessage(c.Path, a.repo.Host()), loc.DeleteButton(), func() {
+	if c.Work == '?' && (!a.local() || !hasTrash) { // no trash to reach: deleted
+		host := a.repo.Host()
+		if host == "" {
+			host = loc.ThisComputer()
+		}
+		a.ask(loc.DeleteTitle(), loc.DeleteMessage(c.Path, host), loc.DeleteButton(), func() {
 			a.run(loc.OpDiscard(), func(ctx context.Context) error { return a.repo.Remove(ctx, c.Path) }, nil)
 		})
 		return
@@ -904,7 +908,7 @@ func (a *app) discardAll() {
 				}
 			}
 			for _, p := range untracked {
-				if !a.local() {
+				if !a.local() || !hasTrash {
 					if err := a.repo.Remove(ctx, p); err != nil {
 						return err
 					}

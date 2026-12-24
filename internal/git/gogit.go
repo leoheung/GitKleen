@@ -8,7 +8,7 @@ package git
 //
 // The network ones (fetch, push, pull, ls-remote) run through go-git's
 // transports in engine_net.go, with merge and rebase beside them; clone,
-// stash, apply and revert still say so in git's fatal words' place.
+// revert still says so in git's fatal words' place.
 
 import (
 	"context"
@@ -76,7 +76,7 @@ func runEngine(ctx context.Context, dir string, stdin io.Reader, stdout, stderr 
 	case "status":
 		return engineStatus(repo, root, ig, stdout, stderr)
 	case "log":
-		return engineLog(repo, rest, stdout, stderr)
+		return engineLog(repo, root, rest, stdout, stderr)
 	case "diff":
 		return engineDiff(repo, root, rest, stdout, stderr)
 	case "show":
@@ -125,6 +125,12 @@ func runEngine(ctx context.Context, dir string, stdin io.Reader, stdout, stderr 
 		return engineMerge(ctx, repo, root, rest, stdout, stderr)
 	case "rebase":
 		return engineRebase(ctx, repo, root, rest, stdout, stderr)
+	case "stash":
+		log.Printf("gitkleen: engine: stash %s", strings.Join(rest, " "))
+		return engineStash(repo, root, ig, rest, stdout, stderr)
+	case "apply":
+		log.Printf("gitkleen: engine: apply %s", strings.Join(rest, " "))
+		return engineApply(repo, root, stdin, rest, stderr)
 	}
 
 	fmt.Fprintf(stderr, "fatal: %s is not supported by the built-in git engine yet; run GitKleen where a git binary works for it\n", cmd)
@@ -601,6 +607,10 @@ func engineRevParse(r *gitlib.Repository, root string, args []string, stdout, st
 	for _, rev := range revs {
 		h, err := resolveRev(r, rev)
 		if err != nil {
+			if sh, ok := stashResolved(r, root, rev); ok {
+				fmt.Fprintln(stdout, sh.String())
+				continue
+			}
 			if !quiet {
 				fmt.Fprintf(stderr, "fatal: bad revision '%s'\n", rev)
 			}
@@ -826,7 +836,7 @@ func walkParents(r *gitlib.Repository, tip plumbing.Hash, fn func(plumbing.Hash)
 
 // ---- log ----
 
-func engineLog(r *gitlib.Repository, args []string, stdout, stderr io.Writer) error {
+func engineLog(r *gitlib.Repository, root string, args []string, stdout, stderr io.Writer) error {
 	var format string
 	limit := 0
 	reverse := false
@@ -908,6 +918,10 @@ func engineLog(r *gitlib.Repository, args []string, stdout, stderr io.Writer) er
 			}
 			h, err := resolveRev(r, it)
 			if err != nil {
+				if sh, ok := stashResolved(r, root, it); ok {
+					add(sh, flip)
+					continue
+				}
 				// An empty repository has no HEAD to list; the app reads
 				// these words as "no commits yet".
 				fmt.Fprintf(stderr, "fatal: bad revision 'HEAD'\n")
@@ -984,6 +998,9 @@ func engineLog(r *gitlib.Repository, args []string, stdout, stderr io.Writer) er
 	var decors map[string]string
 	if strings.Contains(format, "%D") {
 		decors = decorations(r)
+		for h, name := range stashDecorations(r, root) {
+			decors[h] = joinDeco(decors[h], name)
+		}
 	}
 
 	for _, c := range list {
@@ -2104,6 +2121,8 @@ func engineReset(r *gitlib.Repository, root string, args []string, stderr io.Wri
 
 func engineSwitch(r *gitlib.Repository, root, cmd string, args []string, stderr io.Writer) error {
 	track, detach := false, false
+	create, recreate := false, false // -c/-C (checkout's -b/-B): make the branch first
+	start := ""                      // where a new branch starts, HEAD by default
 	target := ""
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
@@ -2111,6 +2130,10 @@ func engineSwitch(r *gitlib.Repository, root, cmd string, args []string, stderr 
 			track = true
 		case "--detach", "-d":
 			detach = true
+		case "-c", "-b":
+			create = true
+		case "-C", "-B":
+			create, recreate = true, true
 		case "-f", "--force":
 			return fail(stderr, "a forced checkout is not supported by the built-in git engine yet")
 		case "--":
@@ -2121,6 +2144,8 @@ func engineSwitch(r *gitlib.Repository, root, cmd string, args []string, stderr 
 		default:
 			if target == "" {
 				target = args[i]
+			} else if create && start == "" {
+				start = args[i]
 			}
 		}
 	}
@@ -2192,6 +2217,28 @@ func engineSwitch(r *gitlib.Repository, root, cmd string, args []string, stderr 
 			}
 			branchName = name
 		}
+		if create {
+			// switch -c name [start]: make the branch at start (HEAD by
+			// default) before switching to it, as CreateBranch asks.
+			h, ok := headHash(r)
+			if start != "" {
+				var err error
+				if h, err = resolveRev(r, start); err != nil {
+					return fail(stderr, "invalid reference: %s", start)
+				}
+				ok = true
+			}
+			if !ok {
+				return fail(stderr, "fatal: invalid reference: HEAD")
+			}
+			ref := plumbing.NewHashReference(plumbing.NewBranchReferenceName(branchName), h)
+			if _, err := r.Storer.Reference(ref.Name()); err == nil && !recreate {
+				return fail(stderr, "fatal: a branch named '%s' already exists", branchName)
+			}
+			if err := r.Storer.SetReference(ref); err != nil {
+				return fail(stderr, "%s", err)
+			}
+		}
 		bref, err := storer.ResolveReference(r.Storer, plumbing.NewBranchReferenceName(branchName))
 		if err != nil {
 			return fail(stderr, "invalid reference: %s", branchName)
@@ -2230,11 +2277,45 @@ func engineSwitch(r *gitlib.Repository, root, cmd string, args []string, stderr 
 		}
 	}
 
-	if err := syncWorktree(r, root, tfiles); err != nil {
+	if create && start == "" {
+		// A new branch at HEAD changes no file: only HEAD moves, and
+		// the working tree's and the index's changes stay, as git does.
+		return r.Storer.SetReference(newHead)
+	}
+
+	// The files the two trees differ in are written; the rest stay as
+	// they are, so a working tree change of an unchanged file survives
+	// the switch, as git's checkout carries it.
+	oldTree := map[string]treeFile{}
+	if h, ok := headHash(r); ok {
+		if t, err := treeOf(r, h); err == nil {
+			oldTree = treeFiles(t)
+		}
+	}
+	changed := map[string]treeFile{}
+	for name, tf := range tfiles {
+		if o, ok := oldTree[name]; !ok || o != tf {
+			changed[name] = tf
+		}
+	}
+	if err := syncWorktree(r, root, changed); err != nil {
 		return fail(stderr, "%s", err)
+	}
+	for name := range oldTree {
+		if _, ok := tfiles[name]; !ok {
+			_ = os.Remove(filepath.Join(root, name))
+		}
 	}
 	entries := make([]*index.Entry, 0, len(tfiles))
 	for name, tf := range tfiles {
+		if e, was := oldIdx[name]; was {
+			if o, ok := oldTree[name]; ok && o.hash == tf.hash {
+				// The switch didn't change this file: its index entry
+				// stays, so a local change stays unstaged, as git does.
+				entries = append(entries, &index.Entry{Name: name, Hash: e.Hash, Mode: e.Mode, Stage: 0})
+				continue
+			}
+		}
 		entries = append(entries, &index.Entry{Name: name, Hash: tf.hash, Mode: tf.mode, Stage: 0})
 	}
 	idx.Entries = entries

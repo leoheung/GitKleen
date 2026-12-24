@@ -1331,5 +1331,6 @@
       }
     }
   },
-  "sshSetupRecheck": "Check again"
+  "sshSetupRecheck": "Check again",
+  "thisComputer": "this computer"
 }

@@ -2,7 +2,7 @@
 
 **Effective date:** December 30, 2026
 
-GitKleen ("the app") is a local Git client developed by **<DEVELOPER NAME>** (contact: **<CONTACT EMAIL>**).
+GitKleen ("the app") is a local Git client developed by **XIANG Tao** (contact: **leo.heung@outlook.com**).
 
 ## 1. Overview
 
@@ -38,8 +38,8 @@ Because we do not collect personal data, there is no personal data on our side t
 
 ## 8. Contact
 
-Developer: **<DEVELOPER NAME>**  
-Contact email: **<CONTACT EMAIL>**
+Developer: **XIANG Tao**  
+Contact email: **leo.heung@outlook.com**
 
 ## 9. Changes
 
